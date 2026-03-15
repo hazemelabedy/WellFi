@@ -1,0 +1,135 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (matches auth.uid)
+    // Fields:
+    //   - username: string (required) - The username.
+    //   - role: string (required, 'admin' or 'user') - The user's role.
+    //
+    // Collection: channels
+    // Document ID: auto-generated
+    // Fields:
+    //   - name: string (required) - Display name.
+    //   - thingSpeakId: string (required) - ThingSpeak Channel ID.
+    //   - readApiKey: string (optional) - ThingSpeak Read API Key.
+    //   - createdAt: string (required) - ISO 8601 date string.
+    //
+    // Collection: alarms
+    // Document ID: auto-generated
+    // Fields:
+    //   - channelId: string (required) - ID of the channel.
+    //   - fieldId: string (required) - ID of the field.
+    //   - min: number (optional) - Minimum threshold.
+    //   - max: number (optional) - Maximum threshold.
+    //   - enabled: boolean (required) - Whether the alarm is enabled.
+    //   - userId: string (required) - ID of the user who owns this alarm.
+    //
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && (
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+        request.auth.token.email == "elabedy.hazem2017@gmail.com" ||
+        request.auth.token.email == "hazem@wellfi.com"
+      );
+    }
+    
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+    
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+    
+    // Domain Validators
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['username', 'role', 'email']) &&
+             data.username is string && data.username.size() > 0 && data.username.size() < 50 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 100)) &&
+             data.role in ['admin', 'user'];
+    }
+    
+    function isValidChannel(data) {
+      return hasOnlyAllowedFields(['name', 'thingSpeakId', 'readApiKey', 'createdAt', 'fields']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.thingSpeakId is string && data.thingSpeakId.size() > 0 && data.thingSpeakId.size() < 50 &&
+             (!('readApiKey' in data) || (data.readApiKey is string && data.readApiKey.size() <= 100)) &&
+             (!('fields' in data) || data.fields is map) &&
+             isValidDateString(data.createdAt);
+    }
+    
+    function isValidAlarm(data) {
+      return hasOnlyAllowedFields(['channelId', 'fieldId', 'condition', 'threshold', 'enabled', 'userId']) &&
+             data.channelId is string && data.channelId.size() > 0 && data.channelId.size() < 50 &&
+             data.fieldId is string && data.fieldId.size() > 0 && data.fieldId.size() < 50 &&
+             data.condition in ['min', 'max'] &&
+             data.threshold is number &&
+             data.enabled is bool &&
+             data.userId is string && data.userId == request.auth.uid;
+    }
+
+    function isValidUserSettings(data) {
+      return hasOnlyAllowedFields(['fontSize', 'theme', 'appBackground']) &&
+             data.fontSize in ['small', 'medium', 'large'] &&
+             data.theme in ['light', 'dark', 'system'] &&
+             data.appBackground is string && data.appBackground.size() < 50;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      // Only admins can create or update users, or users can update themselves (but not their role)
+      allow create: if isAdmin() && isValidUser(request.resource.data);
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && (
+        isAdmin() || 
+        (isOwner(userId) && request.resource.data.role == resource.data.role)
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /userSettings/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserSettings(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserSettings(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    match /channels/{channelId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidChannel(request.resource.data);
+      allow update: if isAdmin() && isValidChannel(request.resource.data) && 
+                    request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /alarms/{alarmId} {
+      // Users can only read and manage their own alarms
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidAlarm(request.resource.data);
+      allow update: if isAuthenticated() && isValidAlarm(request.resource.data) && 
+                    resource.data.userId == request.auth.uid &&
+                    request.resource.data.userId == resource.data.userId;
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+  }
+}

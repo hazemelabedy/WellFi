@@ -1,0 +1,126 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the WellFi automation Pro app.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "description": "The username of the user."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "user"],
+          "description": "The role of the user."
+        }
+      },
+      "required": ["username", "role"]
+    },
+    "Channel": {
+      "title": "Channel",
+      "description": "A ThingSpeak channel configuration.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The display name of the channel."
+        },
+        "thingSpeakId": {
+          "type": "string",
+          "description": "The ThingSpeak Channel ID."
+        },
+        "readApiKey": {
+          "type": "string",
+          "description": "The ThingSpeak Read API Key."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the channel was added."
+        }
+      },
+      "required": ["name", "thingSpeakId", "createdAt"]
+    },
+    "Alarm": {
+      "title": "Alarm",
+      "description": "An alarm configuration for a specific channel and field.",
+      "type": "object",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "description": "The ID of the channel."
+        },
+        "fieldId": {
+          "type": "string",
+          "description": "The ID of the field (e.g., field1)."
+        },
+        "min": {
+          "type": "number",
+          "description": "The minimum threshold."
+        },
+        "max": {
+          "type": "number",
+          "description": "The maximum threshold."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the alarm is enabled."
+        },
+        "userId": {
+          "type": "string",
+          "description": "The ID of the user who owns this alarm."
+        }
+      },
+      "required": ["channelId", "fieldId", "enabled", "userId"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User specific application settings.",
+      "type": "object",
+      "properties": {
+        "fontSize": {
+          "type": "string",
+          "enum": ["small", "medium", "large"],
+          "description": "The preferred font size."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark", "system"],
+          "description": "The preferred theme."
+        },
+        "appBackground": {
+          "type": "string",
+          "description": "The preferred app background color class."
+        }
+      },
+      "required": ["fontSize", "theme", "appBackground"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/User"
+      },
+      "description": "Stores user profiles and roles."
+    },
+    "/userSettings/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserSettings"
+      },
+      "description": "Stores user specific application settings."
+    },
+    "/channels/{channelId}": {
+      "schema": {
+        "$ref": "#/entities/Channel"
+      },
+      "description": "Stores ThingSpeak channel configurations."
+    },
+    "/alarms/{alarmId}": {
+      "schema": {
+        "$ref": "#/entities/Alarm"
+      },
+      "description": "Stores user-specific alarm configurations."
+    }
+  }
+}

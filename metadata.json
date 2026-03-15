@@ -1,0 +1,5 @@
+{
+  "name": "WellFi automation Pro",
+  "description": "ThingSpeak integration app for monitoring channels, fields, charts, and alarms.",
+  "requestFramePermissions": []
+}
